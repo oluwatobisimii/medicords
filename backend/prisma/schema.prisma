@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String   @id @default(uuid())
+  name        String
+  subdomain   String   @unique
+  database    String?  // For schema-per-tenant approach
+  isActive    Boolean  @default(true)
+  settings    Json?
+  maxPatients Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  doctors         Doctor[]
+  patients        Patient[]
+  appointments    Appointment[]
+  medicalRecords  MedicalRecord[]
+  
+  @@map("tenants")
+  @@index([subdomain])
+}
+
+model Doctor {
+  id              String   @id @default(uuid())
+  firstName       String
+  lastName        String
+  email           String
+  phone           String?
+  specialization  String
+  licenseNumber   String
+  isActive        Boolean  @default(true)
+  tenantId        String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointments    Appointment[]
+  medicalRecords  MedicalRecord[]
+  
+  @@unique([email, tenantId])
+  @@map("doctors")
+  @@index([tenantId])
+}
+
+model Patient {
+  id           String   @id @default(uuid())
+  mrn          String   // Medical Record Number
+  firstName    String
+  lastName     String
+  dateOfBirth  DateTime
+  gender       String
+  bloodType    String?
+  email        String?
+  phone        String
+  address      String?
+  city         String?
+  state        String?
+  zipCode      String?
+  emergencyContact String?
+  emergencyPhone   String?
+  insurance    Json?
+  tenantId     String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  medicalRecords   MedicalRecord[]
+  appointments     Appointment[]
+  
+  @@unique([mrn, tenantId])
+  @@map("patients")
+  @@index([tenantId])
+  @@index([lastName, firstName])
+}
+
+model MedicalRecord {
+  id             String   @id @default(uuid())
+  patientId      String
+  doctorId       String
+  visitDate      DateTime
+  visitType      String   // "INPATIENT", "OUTPATIENT", "EMERGENCY"
+  chiefComplaint String
+  diagnosis      String
+  treatment      String
+  notes          String?
+  followUpDate   DateTime?
+  tenantId       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor        Doctor         @relation(fields: [doctorId], references: [id])
+  vitals        VitalSigns?
+  prescriptions Prescription[]
+  labResults    LabResult[]
+  
+  @@map("medical_records")
+  @@index([tenantId])
+  @@index([patientId])
+  @@index([visitDate])
+}
+
+model VitalSigns {
+  id                String   @id @default(uuid())
+  medicalRecordId   String   @unique
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  heartRate         Int?
+  respiratoryRate   Int?
+  temperature       Float?
+  temperatureUnit   String?  // "C" or "F"
+  weight            Float?
+  weightUnit        String?  // "kg" or "lbs"
+  height            Float?
+  heightUnit        String?  // "cm" or "in"
+  oxygenSaturation  Int?
+  bmi               Float?
+  createdAt         DateTime @default(now())
+  
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+  @@map("vital_signs")
+}
+
+model Prescription {
+  id              String   @id @default(uuid())
+  medicalRecordId String
+  medication      String
+  dosage          String
+  frequency       String
+  duration        String
+  route           String?  // "ORAL", "INJECTION", "TOPICAL", etc.
+  instructions    String?
+  startDate       DateTime @default(now())
+  endDate         DateTime?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+  @@map("prescriptions")
+  @@index([medicalRecordId])
+}
+
+model LabResult {
+  id              String   @id @default(uuid())
+  medicalRecordId String
+  testName        String
+  testType        String
+  result          String
+  unit            String?
+  referenceRange  String?
+  status          String   // "PENDING", "COMPLETED", "CANCELLED"
+  orderedDate     DateTime
+  completedDate   DateTime?
+  notes           String?
+  createdAt       DateTime @default(now())
+  
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+  @@map("lab_results")
+  @@index([medicalRecordId])
+}
+
+model Appointment {
+  id          String            @id @default(uuid())
+  patientId   String
+  doctorId    String
+  scheduledAt DateTime
+  endTime     DateTime
+  status      AppointmentStatus
+  type        String            // "CONSULTATION", "FOLLOWUP", "EMERGENCY"
+  reason      String
+  notes       String?
+  tenantId    String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  Doctor  @relation(fields: [doctorId], references: [id])
+  
+  @@map("appointments")
+  @@index([tenantId])
+  @@index([doctorId, scheduledAt])
+  @@index([patientId])
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}

@@ -1,0 +1,2907 @@
+// // ============================================
+// // PROJECT STRUCTURE
+// // ============================================
+// /*
+// ehr-system/
+// ├── src/
+// │   ├── common/
+// │   │   ├── decorators/
+// │   │   │   └── current-tenant.decorator.ts
+// │   │   ├── filters/
+// │   │   │   └── http-exception.filter.ts
+// │   │   ├── interceptors/
+// │   │   │   └── transform.interceptor.ts
+// │   │   └── pipes/
+// │   │       └── validation.pipe.ts
+// │   ├── config/
+// │   │   └── database.config.ts
+// │   ├── database/
+// │   │   ├── prisma.module.ts
+// │   │   └── prisma.service.ts
+// │   ├── tenant/
+// │   │   ├── tenant.module.ts
+// │   │   ├── tenant.service.ts
+// │   │   ├── tenant.context.ts
+// │   │   ├── tenant.middleware.ts
+// │   │   └── tenant.controller.ts
+// │   ├── patient/
+// │   │   ├── patient.module.ts
+// │   │   ├── patient.service.ts
+// │   │   ├── patient.controller.ts
+// │   │   └── dto/
+// │   │       ├── create-patient.dto.ts
+// │   │       └── update-patient.dto.ts
+// │   ├── medical-record/
+// │   │   ├── medical-record.module.ts
+// │   │   ├── medical-record.service.ts
+// │   │   ├── medical-record.controller.ts
+// │   │   └── dto/
+// │   │       └── create-medical-record.dto.ts
+// │   ├── appointment/
+// │   │   ├── appointment.module.ts
+// │   │   ├── appointment.service.ts
+// │   │   ├── appointment.controller.ts
+// │   │   └── dto/
+// │   │       ├── create-appointment.dto.ts
+// │   │       └── update-appointment.dto.ts
+// │   ├── doctor/
+// │   │   ├── doctor.module.ts
+// │   │   ├── doctor.service.ts
+// │   │   └── doctor.controller.ts
+// │   ├── prescription/
+// │   │   ├── prescription.module.ts
+// │   │   ├── prescription.service.ts
+// │   │   └── prescription.controller.ts
+// │   ├── vital-signs/
+// │   │   ├── vital-signs.module.ts
+// │   │   ├── vital-signs.service.ts
+// │   │   └── vital-signs.controller.ts
+// │   ├── app.module.ts
+// │   └── main.ts
+// ├── prisma/
+// │   └── schema.prisma
+// ├── .env
+// ├── .env.example
+// ├── .gitignore
+// ├── package.json
+// ├── tsconfig.json
+// └── README.md
+// */
+
+// // ============================================
+// // prisma/schema.prisma
+// // ============================================
+// /*
+// generator client {
+//   provider = "prisma-client-js"
+// }
+
+// datasource db {
+//   provider = "postgresql"
+//   url      = env("DATABASE_URL")
+// }
+
+// model Tenant {
+//   id          String   @id @default(uuid())
+//   name        String
+//   subdomain   String   @unique
+//   database    String?  // For schema-per-tenant approach
+//   isActive    Boolean  @default(true)
+//   settings    Json?
+//   maxPatients Int?
+//   createdAt   DateTime @default(now())
+//   updatedAt   DateTime @updatedAt
+  
+//   doctors         Doctor[]
+//   patients        Patient[]
+//   appointments    Appointment[]
+//   medicalRecords  MedicalRecord[]
+  
+//   @@map("tenants")
+//   @@index([subdomain])
+// }
+
+// model Doctor {
+//   id              String   @id @default(uuid())
+//   firstName       String
+//   lastName        String
+//   email           String
+//   phone           String?
+//   specialization  String
+//   licenseNumber   String
+//   isActive        Boolean  @default(true)
+//   tenantId        String
+//   createdAt       DateTime @default(now())
+//   updatedAt       DateTime @updatedAt
+  
+//   tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+//   appointments    Appointment[]
+//   medicalRecords  MedicalRecord[]
+  
+//   @@unique([email, tenantId])
+//   @@map("doctors")
+//   @@index([tenantId])
+// }
+
+// model Patient {
+//   id           String   @id @default(uuid())
+//   mrn          String   // Medical Record Number
+//   firstName    String
+//   lastName     String
+//   dateOfBirth  DateTime
+//   gender       String
+//   bloodType    String?
+//   email        String?
+//   phone        String
+//   address      String?
+//   city         String?
+//   state        String?
+//   zipCode      String?
+//   emergencyContact String?
+//   emergencyPhone   String?
+//   insurance    Json?
+//   tenantId     String
+//   isActive     Boolean  @default(true)
+//   createdAt    DateTime @default(now())
+//   updatedAt    DateTime @updatedAt
+  
+//   tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+//   medicalRecords   MedicalRecord[]
+//   appointments     Appointment[]
+  
+//   @@unique([mrn, tenantId])
+//   @@map("patients")
+//   @@index([tenantId])
+//   @@index([lastName, firstName])
+// }
+
+// model MedicalRecord {
+//   id             String   @id @default(uuid())
+//   patientId      String
+//   doctorId       String
+//   visitDate      DateTime
+//   visitType      String   // "INPATIENT", "OUTPATIENT", "EMERGENCY"
+//   chiefComplaint String
+//   diagnosis      String
+//   treatment      String
+//   notes          String?
+//   followUpDate   DateTime?
+//   tenantId       String
+//   createdAt      DateTime @default(now())
+//   updatedAt      DateTime @updatedAt
+  
+//   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+//   patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+//   doctor        Doctor         @relation(fields: [doctorId], references: [id])
+//   vitals        VitalSigns?
+//   prescriptions Prescription[]
+//   labResults    LabResult[]
+  
+//   @@map("medical_records")
+//   @@index([tenantId])
+//   @@index([patientId])
+//   @@index([visitDate])
+// }
+
+// model VitalSigns {
+//   id                String   @id @default(uuid())
+//   medicalRecordId   String   @unique
+//   bloodPressureSystolic  Int?
+//   bloodPressureDiastolic Int?
+//   heartRate         Int?
+//   respiratoryRate   Int?
+//   temperature       Float?
+//   temperatureUnit   String?  // "C" or "F"
+//   weight            Float?
+//   weightUnit        String?  // "kg" or "lbs"
+//   height            Float?
+//   heightUnit        String?  // "cm" or "in"
+//   oxygenSaturation  Int?
+//   bmi               Float?
+//   createdAt         DateTime @default(now())
+  
+//   medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+//   @@map("vital_signs")
+// }
+
+// model Prescription {
+//   id              String   @id @default(uuid())
+//   medicalRecordId String
+//   medication      String
+//   dosage          String
+//   frequency       String
+//   duration        String
+//   route           String?  // "ORAL", "INJECTION", "TOPICAL", etc.
+//   instructions    String?
+//   startDate       DateTime @default(now())
+//   endDate         DateTime?
+//   isActive        Boolean  @default(true)
+//   createdAt       DateTime @default(now())
+  
+//   medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+//   @@map("prescriptions")
+//   @@index([medicalRecordId])
+// }
+
+// model LabResult {
+//   id              String   @id @default(uuid())
+//   medicalRecordId String
+//   testName        String
+//   testType        String
+//   result          String
+//   unit            String?
+//   referenceRange  String?
+//   status          String   // "PENDING", "COMPLETED", "CANCELLED"
+//   orderedDate     DateTime
+//   completedDate   DateTime?
+//   notes           String?
+//   createdAt       DateTime @default(now())
+  
+//   medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  
+//   @@map("lab_results")
+//   @@index([medicalRecordId])
+// }
+
+// model Appointment {
+//   id          String            @id @default(uuid())
+//   patientId   String
+//   doctorId    String
+//   scheduledAt DateTime
+//   endTime     DateTime
+//   status      AppointmentStatus
+//   type        String            // "CONSULTATION", "FOLLOWUP", "EMERGENCY"
+//   reason      String
+//   notes       String?
+//   tenantId    String
+//   createdAt   DateTime          @default(now())
+//   updatedAt   DateTime          @updatedAt
+  
+//   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+//   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+//   doctor  Doctor  @relation(fields: [doctorId], references: [id])
+  
+//   @@map("appointments")
+//   @@index([tenantId])
+//   @@index([doctorId, scheduledAt])
+//   @@index([patientId])
+// }
+
+// enum AppointmentStatus {
+//   SCHEDULED
+//   CONFIRMED
+//   IN_PROGRESS
+//   COMPLETED
+//   CANCELLED
+//   NO_SHOW
+// }
+// */
+
+// // ============================================
+// // package.json
+// // ============================================
+// /*
+// {
+//   "name": "ehr-system",
+//   "version": "1.0.0",
+//   "description": "Multi-tenant Electronic Health Record System",
+//   "author": "",
+//   "private": true,
+//   "license": "MIT",
+//   "scripts": {
+//     "build": "nest build",
+//     "format": "prettier --write \"src/**/*.ts\"",
+//     "start": "nest start",
+//     "start:dev": "nest start --watch",
+//     "start:debug": "nest start --debug --watch",
+//     "start:prod": "node dist/main",
+//     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+//     "prisma:generate": "prisma generate",
+//     "prisma:migrate": "prisma migrate dev",
+//     "prisma:studio": "prisma studio",
+//     "seed": "ts-node prisma/seed.ts"
+//   },
+//   "dependencies": {
+//     "@nestjs/common": "^10.0.0",
+//     "@nestjs/core": "^10.0.0",
+//     "@nestjs/platform-express": "^10.0.0",
+//     "@nestjs/config": "^3.1.1",
+//     "@prisma/client": "^5.7.0",
+//     "class-validator": "^0.14.0",
+//     "class-transformer": "^0.5.1",
+//     "reflect-metadata": "^0.1.13",
+//     "rxjs": "^7.8.1"
+//   },
+//   "devDependencies": {
+//     "@nestjs/cli": "^10.0.0",
+//     "@nestjs/schematics": "^10.0.0",
+//     "@types/express": "^4.17.17",
+//     "@types/node": "^20.3.1",
+//     "@typescript-eslint/eslint-plugin": "^6.0.0",
+//     "@typescript-eslint/parser": "^6.0.0",
+//     "eslint": "^8.42.0",
+//     "prettier": "^3.0.0",
+//     "prisma": "^5.7.0",
+//     "ts-node": "^10.9.1",
+//     "typescript": "^5.1.3"
+//   }
+// }
+// */
+
+// // ============================================
+// // .env.example
+// // ============================================
+// /*
+// # Database
+// DATABASE_URL="postgresql://postgres:password@localhost:5432/ehr_db"
+
+// # Application
+// PORT=3000
+// NODE_ENV=development
+
+// # Tenant
+// TENANT_HEADER_NAME=x-tenant-id
+// */
+
+// // ============================================
+// // src/main.ts
+// // ============================================
+// import { NestFactory } from '@nestjs/core';
+// import { ValidationPipe } from '@nestjs/common';
+// import { AppModule } from './app.module';
+// import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+// import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+
+// async function bootstrap() {
+//   const app = await NestFactory.create(AppModule);
+  
+//   // Global prefix
+//   app.setGlobalPrefix('api/v1');
+  
+//   // CORS
+//   app.enableCors({
+//     origin: true,
+//     credentials: true,
+//   });
+  
+//   // Global pipes
+//   app.useGlobalPipes(
+//     new ValidationPipe({
+//       whitelist: true,
+//       transform: true,
+//       forbidNonWhitelisted: true,
+//       transformOptions: {
+//         enableImplicitConversion: true,
+//       },
+//     }),
+//   );
+  
+//   // Global filters
+//   app.useGlobalFilters(new HttpExceptionFilter());
+  
+//   // Global interceptors
+//   app.useGlobalInterceptors(new TransformInterceptor());
+  
+//   const port = process.env.PORT || 3000;
+//   await app.listen(port);
+  
+//   console.log(`🚀 Application is running on: http://localhost:${port}/api/v1`);
+// }
+
+// bootstrap();
+
+// // ============================================
+// // src/app.module.ts
+// // ============================================
+// import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+// import { ConfigModule } from '@nestjs/config';
+// import { DatabaseModule } from './database/prisma.module';
+// import { TenantModule } from './tenant/tenant.module';
+// import { TenantMiddleware } from './tenant/tenant.middleware';
+// import { PatientModule } from './patient/patient.module';
+// import { DoctorModule } from './doctor/doctor.module';
+// import { MedicalRecordModule } from './medical-record/medical-record.module';
+// import { AppointmentModule } from './appointment/appointment.module';
+// import { PrescriptionModule } from './prescription/prescription.module';
+// import { VitalSignsModule } from './vital-signs/vital-signs.module';
+
+// @Module({
+//   imports: [
+//     ConfigModule.forRoot({
+//       isGlobal: true,
+//     }),
+//     DatabaseModule,
+//     TenantModule,
+//     PatientModule,
+//     DoctorModule,
+//     MedicalRecordModule,
+//     AppointmentModule,
+//     PrescriptionModule,
+//     VitalSignsModule,
+//   ],
+// })
+// export class AppModule implements NestModule {
+//   configure(consumer: MiddlewareConsumer) {
+//     consumer
+//       .apply(TenantMiddleware)
+//       .exclude('api/v1/tenants/(.*)')
+//       .forRoutes('*');
+//   }
+// }
+
+// // ============================================
+// // src/database/prisma.service.ts
+// // ============================================
+// import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+// import { PrismaClient } from '@prisma/client';
+
+// @Injectable()
+// export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+//   async onModuleInit() {
+//     await this.$connect();
+//   }
+
+//   async onModuleDestroy() {
+//     await this.$disconnect();
+//   }
+// }
+
+// // ============================================
+// // src/database/prisma.module.ts
+// // ============================================
+// import { Module, Global } from '@nestjs/common';
+// import { PrismaService } from './prisma.service';
+
+// @Global()
+// @Module({
+//   providers: [PrismaService],
+//   exports: [PrismaService],
+// })
+// export class DatabaseModule {}
+
+// // ============================================
+// // src/tenant/tenant.context.ts
+// // ============================================
+// import { Injectable, Scope } from '@nestjs/common';
+
+// @Injectable({ scope: Scope.REQUEST })
+// export class TenantContext {
+//   private tenantId: string;
+
+//   setTenantId(tenantId: string): void {
+//     this.tenantId = tenantId;
+//   }
+
+//   getTenantId(): string {
+//     if (!this.tenantId) {
+//       throw new Error('Tenant ID not set');
+//     }
+//     return this.tenantId;
+//   }
+
+//   hasTenantId(): boolean {
+//     return !!this.tenantId;
+//   }
+// }
+
+// // ============================================
+// // src/tenant/tenant.service.ts
+// // ============================================
+// import { Injectable, NotFoundException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+
+// @Injectable()
+// export class TenantService {
+//   constructor(private prisma: PrismaService) {}
+
+//   async create(data: { name: string; subdomain: string; settings?: any }) {
+//     return this.prisma.tenant.create({
+//       data: {
+//         name: data.name,
+//         subdomain: data.subdomain.toLowerCase(),
+//         settings: data.settings || {},
+//       },
+//     });
+//   }
+
+//   async findBySubdomain(subdomain: string) {
+//     const tenant = await this.prisma.tenant.findUnique({
+//       where: { subdomain: subdomain.toLowerCase(), isActive: true },
+//     });
+
+//     if (!tenant) {
+//       throw new NotFoundException('Tenant not found');
+//     }
+
+//     return tenant;
+//   }
+
+//   async findById(id: string) {
+//     const tenant = await this.prisma.tenant.findUnique({
+//       where: { id, isActive: true },
+//     });
+
+//     if (!tenant) {
+//       throw new NotFoundException('Tenant not found');
+//     }
+
+//     return tenant;
+//   }
+
+//   async findAll() {
+//     return this.prisma.tenant.findMany({
+//       where: { isActive: true },
+//       orderBy: { createdAt: 'desc' },
+//     });
+//   }
+
+//   async update(id: string, data: Partial<{ name: string; settings: any; isActive: boolean }>) {
+//     return this.prisma.tenant.update({
+//       where: { id },
+//       data,
+//     });
+//   }
+
+//   async delete(id: string) {
+//     return this.prisma.tenant.update({
+//       where: { id },
+//       data: { isActive: false },
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/tenant/tenant.middleware.ts
+// // ============================================
+// import { Injectable, NestMiddleware, BadRequestException } from '@nestjs/common';
+// import { Request, Response, NextFunction } from 'express';
+// import { TenantService } from './tenant.service';
+// import { TenantContext } from './tenant.context';
+
+// @Injectable()
+// export class TenantMiddleware implements NestMiddleware {
+//   constructor(
+//     private tenantService: TenantService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async use(req: Request, res: Response, next: NextFunction) {
+//     const tenantHeader = req.headers['x-tenant-id'] as string;
+//     const subdomain = this.extractSubdomain(req);
+
+//     let tenant;
+
+//     if (tenantHeader) {
+//       tenant = await this.tenantService.findById(tenantHeader);
+//     } else if (subdomain) {
+//       tenant = await this.tenantService.findBySubdomain(subdomain);
+//     } else {
+//       throw new BadRequestException('Tenant identifier required');
+//     }
+
+//     this.tenantContext.setTenantId(tenant.id);
+//     next();
+//   }
+
+//   private extractSubdomain(req: Request): string | null {
+//     const host = req.headers.host || req.hostname;
+//     if (!host) return null;
+
+//     const parts = host.split('.');
+//     if (parts.length >= 3) {
+//       return parts[0];
+//     }
+//     return null;
+//   }
+// }
+
+// // ============================================
+// // src/tenant/tenant.controller.ts
+// // ============================================
+// import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+// import { TenantService } from './tenant.service';
+
+// @Controller('tenants')
+// export class TenantController {
+//   constructor(private tenantService: TenantService) {}
+
+//   @Post()
+//   create(@Body() data: { name: string; subdomain: string; settings?: any }) {
+//     return this.tenantService.create(data);
+//   }
+
+//   @Get()
+//   findAll() {
+//     return this.tenantService.findAll();
+//   }
+
+//   @Get(':id')
+//   findOne(@Param('id') id: string) {
+//     return this.tenantService.findById(id);
+//   }
+
+//   @Put(':id')
+//   update(@Param('id') id: string, @Body() data: any) {
+//     return this.tenantService.update(id, data);
+//   }
+
+//   @Delete(':id')
+//   delete(@Param('id') id: string) {
+//     return this.tenantService.delete(id);
+//   }
+// }
+
+// // ============================================
+// // src/tenant/tenant.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { TenantService } from './tenant.service';
+// import { TenantContext } from './tenant.context';
+// import { TenantController } from './tenant.controller';
+
+// @Module({
+//   controllers: [TenantController],
+//   providers: [TenantService, TenantContext],
+//   exports: [TenantService, TenantContext],
+// })
+// export class TenantModule {}
+
+// // ============================================
+// // src/common/decorators/current-tenant.decorator.ts
+// // ============================================
+// import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+// import { TenantContext } from '../../tenant/tenant.context';
+
+// export const CurrentTenant = createParamDecorator(
+//   (data: unknown, ctx: ExecutionContext) => {
+//     const request = ctx.switchToHttp().getRequest();
+//     const tenantContext = request.tenantContext as TenantContext;
+//     return tenantContext?.getTenantId();
+//   },
+// );
+
+// // ============================================
+// // src/common/filters/http-exception.filter.ts
+// // ============================================
+// import {
+//   ExceptionFilter,
+//   Catch,
+//   ArgumentsHost,
+//   HttpException,
+//   HttpStatus,
+// } from '@nestjs/common';
+// import { Response } from 'express';
+
+// @Catch()
+// export class HttpExceptionFilter implements ExceptionFilter {
+//   catch(exception: unknown, host: ArgumentsHost) {
+//     const ctx = host.switchToHttp();
+//     const response = ctx.getResponse<Response>();
+
+//     const status =
+//       exception instanceof HttpException
+//         ? exception.getStatus()
+//         : HttpStatus.INTERNAL_SERVER_ERROR;
+
+//     const message =
+//       exception instanceof HttpException
+//         ? exception.getResponse()
+//         : 'Internal server error';
+
+//     response.status(status).json({
+//       success: false,
+//       statusCode: status,
+//       timestamp: new Date().toISOString(),
+//       message: typeof message === 'string' ? message : (message as any).message,
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/common/interceptors/transform.interceptor.ts
+// // ============================================
+// import {
+//   Injectable,
+//   NestInterceptor,
+//   ExecutionContext,
+//   CallHandler,
+// } from '@nestjs/common';
+// import { Observable } from 'rxjs';
+// import { map } from 'rxjs/operators';
+
+// export interface Response<T> {
+//   success: boolean;
+//   data: T;
+// }
+
+// @Injectable()
+// export class TransformInterceptor<T> implements NestInterceptor<T, Response<T>> {
+//   intercept(context: ExecutionContext, next: CallHandler): Observable<Response<T>> {
+//     return next.handle().pipe(
+//       map((data) => ({
+//         success: true,
+//         data,
+//       })),
+//     );
+//   }
+// }
+
+// // ============================================
+// // src/patient/dto/create-patient.dto.ts
+// // ============================================
+// import { IsString, IsEmail, IsOptional, IsDateString, IsNotEmpty } from 'class-validator';
+
+// export class CreatePatientDto {
+//   @IsString()
+//   @IsNotEmpty()
+//   mrn: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   firstName: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   lastName: string;
+
+//   @IsDateString()
+//   dateOfBirth: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   gender: string;
+
+//   @IsString()
+//   @IsOptional()
+//   bloodType?: string;
+
+//   @IsEmail()
+//   @IsOptional()
+//   email?: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   phone: string;
+
+//   @IsString()
+//   @IsOptional()
+//   address?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   city?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   state?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   zipCode?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   emergencyContact?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   emergencyPhone?: string;
+
+//   @IsOptional()
+//   insurance?: any;
+// }
+
+// // ============================================
+// // src/patient/dto/update-patient.dto.ts
+// // ============================================
+// import { PartialType } from '@nestjs/mapped-types';
+// import { CreatePatientDto } from './create-patient.dto';
+
+// export class UpdatePatientDto extends PartialType(CreatePatientDto) {}
+
+// // ============================================
+// // src/patient/patient.service.ts
+// // ============================================
+// import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+// import { CreatePatientDto } from './dto/create-patient.dto';
+// import { UpdatePatientDto } from './dto/update-patient.dto';
+
+// @Injectable()
+// export class PatientService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async create(data: CreatePatientDto) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     // Check if MRN already exists for this tenant
+//     const existing = await this.prisma.patient.findUnique({
+//       where: {
+//         mrn_tenantId: {
+//           mrn: data.mrn,
+//           tenantId,
+//         },
+//       },
+//     });
+
+//     if (existing) {
+//       throw new ConflictException('Patient with this MRN already exists');
+//     }
+
+//     return this.prisma.patient.create({
+//       data: {
+//         ...data,
+//         dateOfBirth: new Date(data.dateOfBirth),
+//         tenantId,
+//       },
+//     });
+//   }
+
+//   async findAll(page = 1, limit = 10, search?: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+//     const skip = (page - 1) * limit;
+
+//     const where: any = { tenantId, isActive: true };
+
+//     if (search) {
+//       where.OR = [
+//         { firstName: { contains: search, mode: 'insensitive' } },
+//         { lastName: { contains: search, mode: 'insensitive' } },
+//         { mrn: { contains: search, mode: 'insensitive' } },
+//         { email: { contains: search, mode: 'insensitive' } },
+//       ];
+//     }
+
+//     const [patients, total] = await Promise.all([
+//       this.prisma.patient.findMany({
+//         where,
+//         skip,
+//         take: limit,
+//         orderBy: { createdAt: 'desc' },
+//       }),
+//       this.prisma.patient.count({ where }),
+//     ]);
+
+//     return {
+//       data: patients,
+//       meta: {
+//         total,
+//         page,
+//         limit,
+//         totalPages: Math.ceil(total / limit),
+//       },
+//     };
+//   }
+
+//   async findOne(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const patient = await this.prisma.patient.findFirst({
+//       where: { id, tenantId, isActive: true },
+//       include: {
+//         medicalRecords: {
+//           include: {
+//             doctor: true,
+//             vitals: true,
+//             prescriptions: { where: { isActive: true } },
+//           },
+//           orderBy: { visitDate: 'desc' },
+//           take: 10,
+//         },
+//         appointments: {
+//           include: {
+//             doctor: true,
+//           },
+//           where: {
+//             scheduledAt: {
+//               gte: new Date(),
+//             },
+//           },
+//           orderBy: { scheduledAt: 'asc' },
+//           take: 5,
+//         },
+//       },
+//     });
+
+//     if (!patient) {
+//       throw new NotFoundException('Patient not found');
+//     }
+
+//     return patient;
+//   }
+
+//   async update(id: string, data: UpdatePatientDto) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id); // Verify patient exists
+
+//     return this.prisma.patient.update({
+//       where: { id, tenantId },
+//       data: {
+//         ...data,
+//         dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : undefined,
+//       },
+//     });
+//   }
+
+//   async delete(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id); // Verify patient exists
+
+//     return this.prisma.patient.update({
+//       where: { id, tenantId },
+//       data: { isActive: false },
+//     });
+//   }
+
+//   async getStatistics() {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const [total, byGender, recentRegistrations] = await Promise.all([
+//       this.prisma.patient.count({ where: { tenantId, isActive: true } }),
+//       this.prisma.patient.groupBy({
+//         by: ['gender'],
+//         where: { tenantId, isActive: true },
+//         _count: true,
+//       }),
+//       this.prisma.patient.count({
+//         where: {
+//           tenantId,
+//           isActive: true,
+//           createdAt: {
+//             gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+//           },
+//         },
+//       }),
+//     ]);
+
+//     return {
+//       total,
+//       byGender,
+//       recentRegistrations,
+//     };
+//   }
+// }
+
+// // ============================================
+// // src/patient/patient.controller.ts
+// // ============================================
+// import {
+//   Controller,
+//   Get,
+//   Post,
+//   Put,
+//   Delete,
+//   Body,
+//   Param,
+//   Query,
+// } from '@nestjs/common';
+// import { PatientService } from './patient.service';
+// import { CreatePatientDto } from './dto/create-patient.dto';
+// import { UpdatePatientDto } from './dto/update-patient.dto';
+
+// @Controller('patients')
+// export class PatientController {
+//   constructor(private patientService: PatientService) {}
+
+//   @Post()
+//   create(@Body() data: CreatePatientDto) {
+//     return this.patientService.create(data);
+//   }
+
+//   @Get()
+//   findAll(
+//     @Query('page') page?: string,
+//     @Query('limit') limit?: string,
+//     @Query('search') search?: string,
+//   ) {
+//     return this.patientService.findAll(
+//       page ? parseInt(page) : 1,
+//       limit ? parseInt(limit) : 10,
+//       search,
+//     );
+//   }
+
+//   @Get('statistics')
+//   getStatistics() {
+//     return this.patientService.getStatistics();
+//   }
+
+//   @Get(':id')
+//   findOne(@Param('id') id: string) {
+//     return this.patientService.findOne(id);
+//   }
+
+//   @Put(':id')
+//   update(@Param('id') id: string, @Body() data: UpdatePatientDto) {
+//     return this.patientService.update(id, data);
+//   }
+
+//   @Delete(':id')
+//   delete(@Param('id') id: string) {
+//     return this.patientService.delete(id);
+//   }
+// }
+
+// // ============================================
+// // src/patient/patient.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { PatientService } from './patient.service';
+// import { PatientController } from './patient.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [PatientController],
+//   providers: [PatientService],
+//   exports: [PatientService],
+// })
+// export class PatientModule {}
+
+// // ============================================
+// // src/doctor/doctor.service.ts
+// // ============================================
+// import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+
+// @Injectable()
+// export class DoctorService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async create(data: {
+//     firstName: string;
+//     lastName: string;
+//     email: string;
+//     phone?: string;
+//     specialization: string;
+//     licenseNumber: string;
+//   }) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     // Check if email already exists for this tenant
+//     const existing = await this.prisma.doctor.findUnique({
+//       where: {
+//         email_tenantId: {
+//           email: data.email,
+//           tenantId,
+//         },
+//       },
+//     });
+
+//     if (existing) {
+//       throw new ConflictException('Doctor with this email already exists');
+//     }
+
+//     return this.prisma.doctor.create({
+//       data: {
+//         ...data,
+//         tenantId,
+//       },
+//     });
+//   }
+
+//   async findAll(specialization?: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const where: any = { tenantId, isActive: true };
+//     if (specialization) {
+//       where.specialization = specialization;
+//     }
+
+//     return this.prisma.doctor.findMany({
+//       where,
+//       orderBy: { lastName: 'asc' },
+//     });
+//   }
+
+//   async findOne(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const doctor = await this.prisma.doctor.findFirst({
+//       where: { id, tenantId, isActive: true },
+//       include: {
+//         _count: {
+//           select: {
+//             appointments: true,
+//             medicalRecords: true,
+//           },
+//         },
+//       },
+//     });
+
+//     if (!doctor) {
+//       throw new NotFoundException('Doctor not found');
+//     }
+
+//     return doctor;
+//   }
+
+//   async update(id: string, data: any) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id);
+
+//     return this.prisma.doctor.update({
+//       where: { id, tenantId },
+//       data,
+//     });
+//   }
+
+//   async delete(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id);
+
+//     return this.prisma.doctor.update({
+//       where: { id, tenantId },
+//       data: { isActive: false },
+//     });
+//   }
+
+//   async getSchedule(doctorId: string, startDate: Date, endDate: Date) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(doctorId);
+
+//     return this.prisma.appointment.findMany({
+//       where: {
+//         tenantId,
+//         doctorId,
+//         scheduledAt: {
+//           gte: startDate,
+//           lte: endDate,
+//         },
+//       },
+//       include: {
+//         patient: true,
+//       },
+//       orderBy: { scheduledAt: 'asc' },
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/doctor/doctor.controller.ts
+// // ============================================
+// import {
+//   Controller,
+//   Get,
+//   Post,
+//   Put,
+//   Delete,
+//   Body,
+//   Param,
+//   Query,
+// } from '@nestjs/common';
+// import { DoctorService } from './doctor.service';
+
+// @Controller('doctors')
+// export class DoctorController {
+//   constructor(private doctorService: DoctorService) {}
+
+//   @Post()
+//   create(@Body() data: any) {
+//     return this.doctorService.create(data);
+//   }
+
+//   @Get()
+//   findAll(@Query('specialization') specialization?: string) {
+//     return this.doctorService.findAll(specialization);
+//   }
+
+//   @Get(':id')
+//   findOne(@Param('id') id: string) {
+//     return this.doctorService.findOne(id);
+//   }
+
+//   @Get(':id/schedule')
+//   getSchedule(
+//     @Param('id') id: string,
+//     @Query('startDate') startDate: string,
+//     @Query('endDate') endDate: string,
+//   ) {
+//     return this.doctorService.getSchedule(
+//       id,
+//       new Date(startDate),
+//       new Date(endDate),
+//     );
+//   }
+
+//   @Put(':id')
+//   update(@Param('id') id: string, @Body() data: any) {
+//     return this.doctorService.update(id, data);
+//   }
+
+//   @Delete(':id')
+//   delete(@Param('id') id: string) {
+//     return this.doctorService.delete(id);
+//   }
+// }
+
+// // ============================================
+// // src/doctor/doctor.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { DoctorService } from './doctor.service';
+// import { DoctorController } from './doctor.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [DoctorController],
+//   providers: [DoctorService],
+//   exports: [DoctorService],
+// })
+// export class DoctorModule {}
+
+// // ============================================
+// // src/medical-record/dto/create-medical-record.dto.ts
+// // ============================================
+// import { IsString, IsNotEmpty, IsOptional, IsDateString, IsArray, ValidateNested } from 'class-validator';
+// import { Type } from 'class-transformer';
+
+// class VitalSignsDto {
+//   @IsOptional()
+//   bloodPressureSystolic?: number;
+
+//   @IsOptional()
+//   bloodPressureDiastolic?: number;
+
+//   @IsOptional()
+//   heartRate?: number;
+
+//   @IsOptional()
+//   respiratoryRate?: number;
+
+//   @IsOptional()
+//   temperature?: number;
+
+//   @IsString()
+//   @IsOptional()
+//   temperatureUnit?: string;
+
+//   @IsOptional()
+//   weight?: number;
+
+//   @IsString()
+//   @IsOptional()
+//   weightUnit?: string;
+
+//   @IsOptional()
+//   height?: number;
+
+//   @IsString()
+//   @IsOptional()
+//   heightUnit?: string;
+
+//   @IsOptional()
+//   oxygenSaturation?: number;
+// }
+
+// class PrescriptionDto {
+//   @IsString()
+//   @IsNotEmpty()
+//   medication: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   dosage: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   frequency: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   duration: string;
+
+//   @IsString()
+//   @IsOptional()
+//   route?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   instructions?: string;
+
+//   @IsDateString()
+//   @IsOptional()
+//   endDate?: string;
+// }
+
+// export class CreateMedicalRecordDto {
+//   @IsString()
+//   @IsNotEmpty()
+//   patientId: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   doctorId: string;
+
+//   @IsDateString()
+//   visitDate: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   visitType: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   chiefComplaint: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   diagnosis: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   treatment: string;
+
+//   @IsString()
+//   @IsOptional()
+//   notes?: string;
+
+//   @IsDateString()
+//   @IsOptional()
+//   followUpDate?: string;
+
+//   @ValidateNested()
+//   @Type(() => VitalSignsDto)
+//   @IsOptional()
+//   vitals?: VitalSignsDto;
+
+//   @IsArray()
+//   @ValidateNested({ each: true })
+//   @Type(() => PrescriptionDto)
+//   @IsOptional()
+//   prescriptions?: PrescriptionDto[];
+// }
+
+// // ============================================
+// // src/medical-record/medical-record.service.ts
+// // ============================================
+// import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+// import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
+
+// @Injectable()
+// export class MedicalRecordService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async create(data: CreateMedicalRecordDto) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     // Verify patient and doctor belong to tenant
+//     const [patient, doctor] = await Promise.all([
+//       this.prisma.patient.findFirst({
+//         where: { id: data.patientId, tenantId, isActive: true },
+//       }),
+//       this.prisma.doctor.findFirst({
+//         where: { id: data.doctorId, tenantId, isActive: true },
+//       }),
+//     ]);
+
+//     if (!patient) {
+//       throw new ForbiddenException('Patient not found in this tenant');
+//     }
+
+//     if (!doctor) {
+//       throw new ForbiddenException('Doctor not found in this tenant');
+//     }
+
+//     const { vitals, prescriptions, ...recordData } = data;
+
+//     // Calculate BMI if height and weight are provided
+//     let calculatedBmi: number | undefined;
+//     if (vitals?.height && vitals?.weight) {
+//       const heightInMeters = vitals.heightUnit === 'cm' 
+//         ? vitals.height / 100 
+//         : vitals.height * 0.0254;
+//       const weightInKg = vitals.weightUnit === 'kg' 
+//         ? vitals.weight 
+//         : vitals.weight * 0.453592;
+//       calculatedBmi = weightInKg / (heightInMeters * heightInMeters);
+//     }
+
+//     return this.prisma.medicalRecord.create({
+//       data: {
+//         ...recordData,
+//         visitDate: new Date(recordData.visitDate),
+//         followUpDate: recordData.followUpDate ? new Date(recordData.followUpDate) : null,
+//         tenantId,
+//         vitals: vitals
+//           ? {
+//               create: {
+//                 ...vitals,
+//                 bmi: calculatedBmi,
+//               },
+//             }
+//           : undefined,
+//         prescriptions: prescriptions
+//           ? {
+//               create: prescriptions.map((p) => ({
+//                 ...p,
+//                 endDate: p.endDate ? new Date(p.endDate) : null,
+//               })),
+//             }
+//           : undefined,
+//       },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//         vitals: true,
+//         prescriptions: true,
+//       },
+//     });
+//   }
+
+//   async findByPatient(patientId: string, page = 1, limit = 10) {
+//     const tenantId = this.tenantContext.getTenantId();
+//     const skip = (page - 1) * limit;
+
+//     // Verify patient belongs to tenant
+//     const patient = await this.prisma.patient.findFirst({
+//       where: { id: patientId, tenantId, isActive: true },
+//     });
+
+//     if (!patient) {
+//       throw new NotFoundException('Patient not found');
+//     }
+
+//     const [records, total] = await Promise.all([
+//       this.prisma.medicalRecord.findMany({
+//         where: { patientId, tenantId },
+//         include: {
+//           doctor: true,
+//           vitals: true,
+//           prescriptions: {
+//             where: { isActive: true },
+//           },
+//         },
+//         orderBy: { visitDate: 'desc' },
+//         skip,
+//         take: limit,
+//       }),
+//       this.prisma.medicalRecord.count({
+//         where: { patientId, tenantId },
+//       }),
+//     ]);
+
+//     return {
+//       data: records,
+//       meta: {
+//         total,
+//         page,
+//         limit,
+//         totalPages: Math.ceil(total / limit),
+//       },
+//     };
+//   }
+
+//   async findOne(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const record = await this.prisma.medicalRecord.findFirst({
+//       where: { id, tenantId },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//         vitals: true,
+//         prescriptions: true,
+//         labResults: true,
+//       },
+//     });
+
+//     if (!record) {
+//       throw new NotFoundException('Medical record not found');
+//     }
+
+//     return record;
+//   }
+
+//   async update(id: string, data: Partial<CreateMedicalRecordDto>) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id);
+
+//     const { vitals, prescriptions, ...recordData } = data;
+
+//     return this.prisma.medicalRecord.update({
+//       where: { id, tenantId },
+//       data: {
+//         ...recordData,
+//         visitDate: recordData.visitDate ? new Date(recordData.visitDate) : undefined,
+//         followUpDate: recordData.followUpDate ? new Date(recordData.followUpDate) : undefined,
+//       },
+//     });
+//   }
+
+//   async getPatientHistory(patientId: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const patient = await this.prisma.patient.findFirst({
+//       where: { id: patientId, tenantId, isActive: true },
+//     });
+
+//     if (!patient) {
+//       throw new NotFoundException('Patient not found');
+//     }
+
+//     const [records, activePrescriptions, upcomingAppointments] = await Promise.all([
+//       this.prisma.medicalRecord.findMany({
+//         where: { patientId, tenantId },
+//         include: {
+//           doctor: true,
+//           vitals: true,
+//         },
+//         orderBy: { visitDate: 'desc' },
+//         take: 20,
+//       }),
+//       this.prisma.prescription.findMany({
+//         where: {
+//           medicalRecord: {
+//             patientId,
+//             tenantId,
+//           },
+//           isActive: true,
+//           OR: [
+//             { endDate: null },
+//             { endDate: { gte: new Date() } },
+//           ],
+//         },
+//         include: {
+//           medicalRecord: {
+//             select: {
+//               visitDate: true,
+//               doctor: true,
+//             },
+//           },
+//         },
+//       }),
+//       this.prisma.appointment.findMany({
+//         where: {
+//           patientId,
+//           tenantId,
+//           scheduledAt: { gte: new Date() },
+//           status: { in: ['SCHEDULED', 'CONFIRMED'] },
+//         },
+//         include: {
+//           doctor: true,
+//         },
+//         orderBy: { scheduledAt: 'asc' },
+//       }),
+//     ]);
+
+//     return {
+//       patient,
+//       records,
+//       activePrescriptions,
+//       upcomingAppointments,
+//     };
+//   }
+// }
+
+// // ============================================
+// // src/medical-record/medical-record.controller.ts
+// // ============================================
+// import {
+//   Controller,
+//   Get,
+//   Post,
+//   Put,
+//   Body,
+//   Param,
+//   Query,
+// } from '@nestjs/common';
+// import { MedicalRecordService } from './medical-record.service';
+// import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
+
+// @Controller('medical-records')
+// export class MedicalRecordController {
+//   constructor(private medicalRecordService: MedicalRecordService) {}
+
+//   @Post()
+//   create(@Body() data: CreateMedicalRecordDto) {
+//     return this.medicalRecordService.create(data);
+//   }
+
+//   @Get('patient/:patientId')
+//   findByPatient(
+//     @Param('patientId') patientId: string,
+//     @Query('page') page?: string,
+//     @Query('limit') limit?: string,
+//   ) {
+//     return this.medicalRecordService.findByPatient(
+//       patientId,
+//       page ? parseInt(page) : 1,
+//       limit ? parseInt(limit) : 10,
+//     );
+//   }
+
+//   @Get('patient/:patientId/history')
+//   getPatientHistory(@Param('patientId') patientId: string) {
+//     return this.medicalRecordService.getPatientHistory(patientId);
+//   }
+
+//   @Get(':id')
+//   findOne(@Param('id') id: string) {
+//     return this.medicalRecordService.findOne(id);
+//   }
+
+//   @Put(':id')
+//   update(@Param('id') id: string, @Body() data: Partial<CreateMedicalRecordDto>) {
+//     return this.medicalRecordService.update(id, data);
+//   }
+// }
+
+// // ============================================
+// // src/medical-record/medical-record.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { MedicalRecordService } from './medical-record.service';
+// import { MedicalRecordController } from './medical-record.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [MedicalRecordController],
+//   providers: [MedicalRecordService],
+//   exports: [MedicalRecordService],
+// })
+// export class MedicalRecordModule {}
+
+// // ============================================
+// // src/appointment/dto/create-appointment.dto.ts
+// // ============================================
+// import { IsString, IsNotEmpty, IsDateString, IsOptional } from 'class-validator';
+
+// export class CreateAppointmentDto {
+//   @IsString()
+//   @IsNotEmpty()
+//   patientId: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   doctorId: string;
+
+//   @IsDateString()
+//   scheduledAt: string;
+
+//   @IsDateString()
+//   endTime: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   type: string;
+
+//   @IsString()
+//   @IsNotEmpty()
+//   reason: string;
+
+//   @IsString()
+//   @IsOptional()
+//   notes?: string;
+// }
+
+// // ============================================
+// // src/appointment/dto/update-appointment.dto.ts
+// // ============================================
+// import { IsString, IsOptional, IsDateString } from 'class-validator';
+
+// export class UpdateAppointmentDto {
+//   @IsString()
+//   @IsOptional()
+//   status?: string;
+
+//   @IsDateString()
+//   @IsOptional()
+//   scheduledAt?: string;
+
+//   @IsDateString()
+//   @IsOptional()
+//   endTime?: string;
+
+//   @IsString()
+//   @IsOptional()
+//   notes?: string;
+// }
+
+// // ============================================
+// // src/appointment/appointment.service.ts
+// // ============================================
+// import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+// import { CreateAppointmentDto } from './dto/create-appointment.dto';
+// import { UpdateAppointmentDto } from './dto/update-appointment.dto';
+
+// @Injectable()
+// export class AppointmentService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async create(data: CreateAppointmentDto) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     // Verify patient and doctor
+//     const [patient, doctor] = await Promise.all([
+//       this.prisma.patient.findFirst({
+//         where: { id: data.patientId, tenantId, isActive: true },
+//       }),
+//       this.prisma.doctor.findFirst({
+//         where: { id: data.doctorId, tenantId, isActive: true },
+//       }),
+//     ]);
+
+//     if (!patient) {
+//       throw new NotFoundException('Patient not found');
+//     }
+
+//     if (!doctor) {
+//       throw new NotFoundException('Doctor not found');
+//     }
+
+//     const scheduledAt = new Date(data.scheduledAt);
+//     const endTime = new Date(data.endTime);
+
+//     // Check for scheduling conflicts
+//     const conflict = await this.prisma.appointment.findFirst({
+//       where: {
+//         tenantId,
+//         doctorId: data.doctorId,
+//         status: { in: ['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'] },
+//         OR: [
+//           {
+//             AND: [
+//               { scheduledAt: { lte: scheduledAt } },
+//               { endTime: { gt: scheduledAt } },
+//             ],
+//           },
+//           {
+//             AND: [
+//               { scheduledAt: { lt: endTime } },
+//               { endTime: { gte: endTime } },
+//             ],
+//           },
+//         ],
+//       },
+//     });
+
+//     if (conflict) {
+//       throw new ConflictException('Doctor is not available at this time');
+//     }
+
+//     return this.prisma.appointment.create({
+//       data: {
+//         ...data,
+//         scheduledAt,
+//         endTime,
+//         status: 'SCHEDULED',
+//         tenantId,
+//       },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//       },
+//     });
+//   }
+
+//   async findAll(
+//     doctorId?: string,
+//     patientId?: string,
+//     startDate?: string,
+//     endDate?: string,
+//     status?: string,
+//   ) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const where: any = { tenantId };
+
+//     if (doctorId) where.doctorId = doctorId;
+//     if (patientId) where.patientId = patientId;
+//     if (status) where.status = status;
+
+//     if (startDate && endDate) {
+//       where.scheduledAt = {
+//         gte: new Date(startDate),
+//         lte: new Date(endDate),
+//       };
+//     }
+
+//     return this.prisma.appointment.findMany({
+//       where,
+//       include: {
+//         patient: true,
+//         doctor: true,
+//       },
+//       orderBy: { scheduledAt: 'asc' },
+//     });
+//   }
+
+//   async findOne(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const appointment = await this.prisma.appointment.findFirst({
+//       where: { id, tenantId },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//       },
+//     });
+
+//     if (!appointment) {
+//       throw new NotFoundException('Appointment not found');
+//     }
+
+//     return appointment;
+//   }
+
+//   async update(id: string, data: UpdateAppointmentDto) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     await this.findOne(id);
+
+//     return this.prisma.appointment.update({
+//       where: { id, tenantId },
+//       data: {
+//         ...data,
+//         scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : undefined,
+//         endTime: data.endTime ? new Date(data.endTime) : undefined,
+//         status: data.status as any,
+//       },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//       },
+//     });
+//   }
+
+//   async cancel(id: string) {
+//     return this.update(id, { status: 'CANCELLED' });
+//   }
+
+//   async getTodayAppointments() {
+//     const tenantId = this.tenantContext.getTenantId();
+//     const today = new Date();
+//     today.setHours(0, 0, 0, 0);
+//     const tomorrow = new Date(today);
+//     tomorrow.setDate(tomorrow.getDate() + 1);
+
+//     return this.prisma.appointment.findMany({
+//       where: {
+//         tenantId,
+//         scheduledAt: {
+//           gte: today,
+//           lt: tomorrow,
+//         },
+//       },
+//       include: {
+//         patient: true,
+//         doctor: true,
+//       },
+//       orderBy: { scheduledAt: 'asc' },
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/appointment/appointment.controller.ts
+// // ============================================
+// import {
+//   Controller,
+//   Get,
+//   Post,
+//   Put,
+//   Patch,
+//   Body,
+//   Param,
+//   Query,
+// } from '@nestjs/common';
+// import { AppointmentService } from './appointment.service';
+// import { CreateAppointmentDto } from './dto/create-appointment.dto';
+// import { UpdateAppointmentDto } from './dto/update-appointment.dto';
+
+// @Controller('appointments')
+// export class AppointmentController {
+//   constructor(private appointmentService: AppointmentService) {}
+
+//   @Post()
+//   create(@Body() data: CreateAppointmentDto) {
+//     return this.appointmentService.create(data);
+//   }
+
+//   @Get()
+//   findAll(
+//     @Query('doctorId') doctorId?: string,
+//     @Query('patientId') patientId?: string,
+//     @Query('startDate') startDate?: string,
+//     @Query('endDate') endDate?: string,
+//     @Query('status') status?: string,
+//   ) {
+//     return this.appointmentService.findAll(
+//       doctorId,
+//       patientId,
+//       startDate,
+//       endDate,
+//       status,
+//     );
+//   }
+
+//   @Get('today')
+//   getTodayAppointments() {
+//     return this.appointmentService.getTodayAppointments();
+//   }
+
+//   @Get(':id')
+//   findOne(@Param('id') id: string) {
+//     return this.appointmentService.findOne(id);
+//   }
+
+//   @Put(':id')
+//   update(@Param('id') id: string, @Body() data: UpdateAppointmentDto) {
+//     return this.appointmentService.update(id, data);
+//   }
+
+//   @Patch(':id/cancel')
+//   cancel(@Param('id') id: string) {
+//     return this.appointmentService.cancel(id);
+//   }
+// }
+
+// // ============================================
+// // src/appointment/appointment.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { AppointmentService } from './appointment.service';
+// import { AppointmentController } from './appointment.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [AppointmentController],
+//   providers: [AppointmentService],
+//   exports: [AppointmentService],
+// })
+// export class AppointmentModule {}
+
+// // ============================================
+// // src/prescription/prescription.service.ts
+// // ============================================
+// import { Injectable, NotFoundException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+
+// @Injectable()
+// export class PrescriptionService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async findByPatient(patientId: string, activeOnly = true) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const where: any = {
+//       medicalRecord: {
+//         patientId,
+//         tenantId,
+//       },
+//     };
+
+//     if (activeOnly) {
+//       where.isActive = true;
+//       where.OR = [
+//         { endDate: null },
+//         { endDate: { gte: new Date() } },
+//       ];
+//     }
+
+//     return this.prisma.prescription.findMany({
+//       where,
+//       include: {
+//         medicalRecord: {
+//           select: {
+//             visitDate: true,
+//             doctor: true,
+//           },
+//         },
+//       },
+//       orderBy: { startDate: 'desc' },
+//     });
+//   }
+
+//   async deactivate(id: string) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     const prescription = await this.prisma.prescription.findFirst({
+//       where: {
+//         id,
+//         medicalRecord: { tenantId },
+//       },
+//     });
+
+//     if (!prescription) {
+//       throw new NotFoundException('Prescription not found');
+//     }
+
+//     return this.prisma.prescription.update({
+//       where: { id },
+//       data: { isActive: false },
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/prescription/prescription.controller.ts
+// // ============================================
+// import { Controller, Get, Patch, Param, Query } from '@nestjs/common';
+// import { PrescriptionService } from './prescription.service';
+
+// @Controller('prescriptions')
+// export class PrescriptionController {
+//   constructor(private prescriptionService: PrescriptionService) {}
+
+//   @Get('patient/:patientId')
+//   findByPatient(
+//     @Param('patientId') patientId: string,
+//     @Query('activeOnly') activeOnly?: string,
+//   ) {
+//     return this.prescriptionService.findByPatient(
+//       patientId,
+//       activeOnly === 'false' ? false : true,
+//     );
+//   }
+
+//   @Patch(':id/deactivate')
+//   deactivate(@Param('id') id: string) {
+//     return this.prescriptionService.deactivate(id);
+//   }
+// }
+
+// // ============================================
+// // src/prescription/prescription.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { PrescriptionService } from './prescription.service';
+// import { PrescriptionController } from './prescription.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [PrescriptionController],
+//   providers: [PrescriptionService],
+//   exports: [PrescriptionService],
+// })
+// export class PrescriptionModule {}
+
+// // ============================================
+// // src/vital-signs/vital-signs.service.ts
+// // ============================================
+// import { Injectable, NotFoundException } from '@nestjs/common';
+// import { PrismaService } from '../database/prisma.service';
+// import { TenantContext } from '../tenant/tenant.context';
+
+// @Injectable()
+// export class VitalSignsService {
+//   constructor(
+//     private prisma: PrismaService,
+//     private tenantContext: TenantContext,
+//   ) {}
+
+//   async findByPatient(patientId: string, limit = 10) {
+//     const tenantId = this.tenantContext.getTenantId();
+
+//     return this.prisma.vitalSigns.findMany({
+//       where: {
+//         medicalRecord: {
+//           patientId,
+//           tenantId,
+//         },
+//       },
+//       include: {
+//         medicalRecord: {
+//           select: {
+//             visitDate: true,
+//           },
+//         },
+//       },
+//       orderBy: {
+//         createdAt: 'desc',
+//       },
+//       take: limit,
+//     });
+//   }
+
+//   async getTrends(patientId: string, days = 30) {
+//     const tenantId = this.tenantContext.getTenantId();
+//     const startDate = new Date();
+//     startDate.setDate(startDate.getDate() - days);
+
+//     return this.prisma.vitalSigns.findMany({
+//       where: {
+//         medicalRecord: {
+//           patientId,
+//           tenantId,
+//           visitDate: {
+//             gte: startDate,
+//           },
+//         },
+//       },
+//       include: {
+//         medicalRecord: {
+//           select: {
+//             visitDate: true,
+//           },
+//         },
+//       },
+//       orderBy: {
+//         createdAt: 'asc',
+//       },
+//     });
+//   }
+// }
+
+// // ============================================
+// // src/vital-signs/vital-signs.controller.ts
+// // ============================================
+// import { Controller, Get, Param, Query } from '@nestjs/common';
+// import { VitalSignsService } from './vital-signs.service';
+
+// @Controller('vital-signs')
+// export class VitalSignsController {
+//   constructor(private vitalSignsService: VitalSignsService) {}
+
+//   @Get('patient/:patientId')
+//   findByPatient(
+//     @Param('patientId') patientId: string,
+//     @Query('limit') limit?: string,
+//   ) {
+//     return this.vitalSignsService.findByPatient(
+//       patientId,
+//       limit ? parseInt(limit) : 10,
+//     );
+//   }
+
+//   @Get('patient/:patientId/trends')
+//   getTrends(
+//     @Param('patientId') patientId: string,
+//     @Query('days') days?: string,
+//   ) {
+//     return this.vitalSignsService.getTrends(
+//       patientId,
+//       days ? parseInt(days) : 30,
+//     );
+//   }
+// }
+
+// // ============================================
+// // src/vital-signs/vital-signs.module.ts
+// // ============================================
+// import { Module } from '@nestjs/common';
+// import { VitalSignsService } from './vital-signs.service';
+// import { VitalSignsController } from './vital-signs.controller';
+// import { TenantModule } from '../tenant/tenant.module';
+
+// @Module({
+//   imports: [TenantModule],
+//   controllers: [VitalSignsController],
+//   providers: [VitalSignsService],
+//   exports: [VitalSignsService],
+// })
+// export class VitalSignsModule {}
+
+// // ============================================
+// // tsconfig.json
+// // ============================================
+// /*
+// {
+//   "compilerOptions": {
+//     "module": "commonjs",
+//     "declaration": true,
+//     "removeComments": true,
+//     "emitDecoratorMetadata": true,
+//     "experimentalDecorators": true,
+//     "allowSyntheticDefaultImports": true,
+//     "target": "ES2021",
+//     "sourceMap": true,
+//     "outDir": "./dist",
+//     "baseUrl": "./",
+//     "incremental": true,
+//     "skipLibCheck": true,
+//     "strictNullChecks": false,
+//     "noImplicitAny": false,
+//     "strictBindCallApply": false,
+//     "forceConsistentCasingInFileNames": false,
+//     "noFallthroughCasesInSwitch": false,
+//     "esModuleInterop": true
+//   }
+// }
+// */
+
+// // ============================================
+// // .gitignore
+// // ============================================
+// /*
+// # compiled output
+// /dist
+// /node_modules
+
+// # Logs
+// logs
+// *.log
+// npm-debug.log*
+
+// # OS
+// .DS_Store
+
+// # Tests
+// /coverage
+// /.nyc_output
+
+// # IDEs and editors
+// /.idea
+// .project
+// .classpath
+// .c9/
+// *.launch
+// .settings/
+// *.sublime-workspace
+
+// # IDE - VSCode
+// .vscode/*
+// !.vscode/settings.json
+// !.vscode/tasks.json
+// !.vscode/launch.json
+// !.vscode/extensions.json
+
+// # Environment
+// .env
+// .env.local
+// .env.*.local
+
+// # Prisma
+// /prisma/migrations/*
+// !/prisma/migrations/.gitkeep
+// */
+
+// // ============================================
+// // prisma/seed.ts
+// // ============================================
+// /*
+// import { PrismaClient } from '@prisma/client';
+
+// const prisma = new PrismaClient();
+
+// async function main() {
+//   console.log('Seeding database...');
+
+//   // Create tenants
+//   const tenant1 = await prisma.tenant.upsert({
+//     where: { subdomain: 'hospital-a' },
+//     update: {},
+//     create: {
+//       name: 'Hospital A',
+//       subdomain: 'hospital-a',
+//       settings: {
+//         timezone: 'America/New_York',
+//         currency: 'USD',
+//       },
+//     },
+//   });
+
+//   const tenant2 = await prisma.tenant.upsert({
+//     where: { subdomain: 'clinic-b' },
+//     update: {},
+//     create: {
+//       name: 'Clinic B',
+//       subdomain: 'clinic-b',
+//       settings: {
+//         timezone: 'America/Los_Angeles',
+//         currency: 'USD',
+//       },
+//     },
+//   });
+
+//   console.log('Tenants created:', { tenant1, tenant2 });
+
+//   // Create doctors for tenant1
+//   const doctor1 = await prisma.doctor.create({
+//     data: {
+//       firstName: 'John',
+//       lastName: 'Smith',
+//       email: 'john.smith@hospitala.com',
+//       phone: '+1234567890',
+//       specialization: 'Cardiology',
+//       licenseNumber: 'MD12345',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   const doctor2 = await prisma.doctor.create({
+//     data: {
+//       firstName: 'Sarah',
+//       lastName: 'Johnson',
+//       email: 'sarah.johnson@hospitala.com',
+//       phone: '+1234567891',
+//       specialization: 'Pediatrics',
+//       licenseNumber: 'MD12346',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   console.log('Doctors created for Hospital A');
+
+//   // Create patients for tenant1
+//   const patient1 = await prisma.patient.create({
+//     data: {
+//       mrn: 'MRN001',
+//       firstName: 'James',
+//       lastName: 'Wilson',
+//       dateOfBirth: new Date('1980-05-15'),
+//       gender: 'Male',
+//       bloodType: 'A+',
+//       email: 'james.wilson@email.com',
+//       phone: '+1234567892',
+//       address: '123 Main St',
+//       city: 'New York',
+//       state: 'NY',
+//       zipCode: '10001',
+//       emergencyContact: 'Mary Wilson',
+//       emergencyPhone: '+1234567893',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   const patient2 = await prisma.patient.create({
+//     data: {
+//       mrn: 'MRN002',
+//       firstName: 'Emily',
+//       lastName: 'Davis',
+//       dateOfBirth: new Date('1992-08-22'),
+//       gender: 'Female',
+//       bloodType: 'O+',
+//       email: 'emily.davis@email.com',
+//       phone: '+1234567894',
+//       address: '456 Oak Ave',
+//       city: 'New York',
+//       state: 'NY',
+//       zipCode: '10002',
+//       emergencyContact: 'Robert Davis',
+//       emergencyPhone: '+1234567895',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   console.log('Patients created for Hospital A');
+
+//   // Create medical records
+//   const medicalRecord1 = await prisma.medicalRecord.create({
+//     data: {
+//       patientId: patient1.id,
+//       doctorId: doctor1.id,
+//       visitDate: new Date('2024-10-20'),
+//       visitType: 'OUTPATIENT',
+//       chiefComplaint: 'Chest pain',
+//       diagnosis: 'Angina pectoris',
+//       treatment: 'Prescribed medication and lifestyle changes',
+//       notes: 'Patient advised to reduce stress and follow up in 2 weeks',
+//       followUpDate: new Date('2024-11-03'),
+//       tenantId: tenant1.id,
+//       vitals: {
+//         create: {
+//           bloodPressureSystolic: 140,
+//           bloodPressureDiastolic: 90,
+//           heartRate: 75,
+//           respiratoryRate: 16,
+//           temperature: 98.6,
+//           temperatureUnit: 'F',
+//           weight: 180,
+//           weightUnit: 'lbs',
+//           height: 70,
+//           heightUnit: 'in',
+//           oxygenSaturation: 98,
+//           bmi: 25.8,
+//         },
+//       },
+//       prescriptions: {
+//         create: [
+//           {
+//             medication: 'Aspirin',
+//             dosage: '81mg',
+//             frequency: 'Once daily',
+//             duration: '30 days',
+//             route: 'ORAL',
+//             instructions: 'Take with food',
+//             endDate: new Date('2024-11-20'),
+//           },
+//           {
+//             medication: 'Atorvastatin',
+//             dosage: '20mg',
+//             frequency: 'Once daily at bedtime',
+//             duration: '90 days',
+//             route: 'ORAL',
+//             instructions: 'Take at the same time each day',
+//             endDate: new Date('2025-01-20'),
+//           },
+//         ],
+//       },
+//     },
+//   });
+
+//   const medicalRecord2 = await prisma.medicalRecord.create({
+//     data: {
+//       patientId: patient2.id,
+//       doctorId: doctor2.id,
+//       visitDate: new Date('2024-10-21'),
+//       visitType: 'OUTPATIENT',
+//       chiefComplaint: 'Fever and sore throat',
+//       diagnosis: 'Acute pharyngitis',
+//       treatment: 'Antibiotics prescribed',
+//       notes: 'Patient advised to rest and stay hydrated',
+//       tenantId: tenant1.id,
+//       vitals: {
+//         create: {
+//           bloodPressureSystolic: 120,
+//           bloodPressureDiastolic: 80,
+//           heartRate: 88,
+//           respiratoryRate: 18,
+//           temperature: 101.2,
+//           temperatureUnit: 'F',
+//           weight: 135,
+//           weightUnit: 'lbs',
+//           height: 65,
+//           heightUnit: 'in',
+//           oxygenSaturation: 99,
+//           bmi: 22.5,
+//         },
+//       },
+//       prescriptions: {
+//         create: [
+//           {
+//             medication: 'Amoxicillin',
+//             dosage: '500mg',
+//             frequency: 'Three times daily',
+//             duration: '10 days',
+//             route: 'ORAL',
+//             instructions: 'Complete the full course',
+//             endDate: new Date('2024-10-31'),
+//           },
+//         ],
+//       },
+//     },
+//   });
+
+//   console.log('Medical records created');
+
+//   // Create appointments
+//   const appointment1 = await prisma.appointment.create({
+//     data: {
+//       patientId: patient1.id,
+//       doctorId: doctor1.id,
+//       scheduledAt: new Date('2024-11-03T10:00:00'),
+//       endTime: new Date('2024-11-03T10:30:00'),
+//       status: 'SCHEDULED',
+//       type: 'FOLLOWUP',
+//       reason: 'Follow-up for chest pain',
+//       notes: 'Review medication effectiveness',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   const appointment2 = await prisma.appointment.create({
+//     data: {
+//       patientId: patient2.id,
+//       doctorId: doctor2.id,
+//       scheduledAt: new Date('2024-10-25T14:00:00'),
+//       endTime: new Date('2024-10-25T14:30:00'),
+//       status: 'SCHEDULED',
+//       type: 'FOLLOWUP',
+//       reason: 'Check recovery from pharyngitis',
+//       tenantId: tenant1.id,
+//     },
+//   });
+
+//   console.log('Appointments created');
+
+//   // Create some data for tenant2
+//   const doctor3 = await prisma.doctor.create({
+//     data: {
+//       firstName: 'Michael',
+//       lastName: 'Brown',
+//       email: 'michael.brown@clinicb.com',
+//       phone: '+1234567896',
+//       specialization: 'General Practice',
+//       licenseNumber: 'MD12347',
+//       tenantId: tenant2.id,
+//     },
+//   });
+
+//   const patient3 = await prisma.patient.create({
+//     data: {
+//       mrn: 'MRN001', // Same MRN as tenant1, but different tenant
+//       firstName: 'Robert',
+//       lastName: 'Taylor',
+//       dateOfBirth: new Date('1975-03-10'),
+//       gender: 'Male',
+//       bloodType: 'B+',
+//       email: 'robert.taylor@email.com',
+//       phone: '+1234567897',
+//       address: '789 Pine St',
+//       city: 'Los Angeles',
+//       state: 'CA',
+//       zipCode: '90001',
+//       tenantId: tenant2.id,
+//     },
+//   });
+
+//   console.log('Doctors and patients created for Clinic B');
+
+//   console.log('✅ Seeding completed successfully!');
+// }
+
+// main()
+//   .catch((e) => {
+//     console.error('Error seeding database:', e);
+//     process.exit(1);
+//   })
+//   .finally(async () => {
+//     await prisma.$disconnect();
+//   });
+// */
+
+// // ============================================
+// // README.md
+// // ============================================
+// /*
+// # Multi-Tenant EHR System
+
+// A comprehensive Electronic Health Record (EHR) system built with NestJS that supports multi-tenancy, allowing multiple healthcare organizations to use the same application with complete data isolation.
+
+// ## Features
+
+// ### 🏥 Core EHR Functionality
+// - **Patient Management**: Complete patient records with demographics, contact info, and emergency contacts
+// - **Medical Records**: Visit notes, diagnosis, treatment plans with version history
+// - **Vital Signs**: Blood pressure, heart rate, temperature, weight, height, BMI tracking
+// - **Prescriptions**: Medication management with dosage, frequency, and duration
+// - **Appointments**: Scheduling system with conflict detection
+// - **Lab Results**: Track test orders and results
+// - **Doctor Management**: Healthcare provider profiles and specializations
+
+// ### 🔐 Multi-Tenancy
+// - **Tenant Isolation**: Complete data separation between organizations
+// - **Subdomain/Header Support**: Access via subdomain (hospital-a.ehr.com) or X-Tenant-ID header
+// - **Schema-per-Tenant Ready**: Infrastructure supports both shared and isolated database schemas
+
+// ### 📊 Advanced Features
+// - Patient history with timeline view
+// - Active prescription tracking
+// - Appointment conflict detection
+// - Patient statistics and analytics
+// - Vital signs trends and charts
+// - Search functionality across patients
+
+// ## Tech Stack
+
+// - **Framework**: NestJS 10.x
+// - **Database**: PostgreSQL with Prisma ORM
+// - **Validation**: class-validator & class-transformer
+// - **Language**: TypeScript
+
+// ## Installation
+
+// 1. Clone the repository
+// ```bash
+// git clone <repository-url>
+// cd ehr-system
+// ```
+
+// 2. Install dependencies
+// ```bash
+// npm install
+// ```
+
+// 3. Set up environment variables
+// ```bash
+// cp .env.example .env
+// # Edit .env with your database credentials
+// ```
+
+// 4. Initialize the database
+// ```bash
+// npx prisma generate
+// npx prisma migrate dev --name init
+// ```
+
+// 5. Seed the database (optional)
+// ```bash
+// npm run seed
+// ```
+
+// 6. Start the application
+// ```bash
+// npm run start:dev
+// ```
+
+// The API will be available at `http://localhost:3000/api/v1`
+
+// ## Database Setup
+
+// The system uses PostgreSQL. Make sure you have PostgreSQL installed and running.
+
+// ```bash
+// # Create database
+// createdb ehr_db
+
+// # Run migrations
+// npx prisma migrate dev
+
+// # Open Prisma Studio to view data
+// npx prisma studio
+// ```
+
+// ## API Endpoints
+
+// ### Tenants
+// - `POST /api/v1/tenants` - Create a new tenant
+// - `GET /api/v1/tenants` - List all tenants
+// - `GET /api/v1/tenants/:id` - Get tenant details
+// - `PUT /api/v1/tenants/:id` - Update tenant
+// - `DELETE /api/v1/tenants/:id` - Deactivate tenant
+
+// ### Patients
+// - `POST /api/v1/patients` - Create patient
+// - `GET /api/v1/patients` - List patients (with pagination & search)
+// - `GET /api/v1/patients/:id` - Get patient details
+// - `PUT /api/v1/patients/:id` - Update patient
+// - `DELETE /api/v1/patients/:id` - Deactivate patient
+// - `GET /api/v1/patients/statistics` - Get patient statistics
+
+// ### Doctors
+// - `POST /api/v1/doctors` - Create doctor
+// - `GET /api/v1/doctors` - List doctors
+// - `GET /api/v1/doctors/:id` - Get doctor details
+// - `GET /api/v1/doctors/:id/schedule` - Get doctor's schedule
+// - `PUT /api/v1/doctors/:id` - Update doctor
+// - `DELETE /api/v1/doctors/:id` - Deactivate doctor
+
+// ### Medical Records
+// - `POST /api/v1/medical-records` - Create medical record
+// - `GET /api/v1/medical-records/patient/:patientId` - Get patient's records
+// - `GET /api/v1/medical-records/patient/:patientId/history` - Get complete patient history
+// - `GET /api/v1/medical-records/:id` - Get record details
+// - `PUT /api/v1/medical-records/:id` - Update record
+
+// ### Appointments
+// - `POST /api/v1/appointments` - Create appointment
+// - `GET /api/v1/appointments` - List appointments (with filters)
+// - `GET /api/v1/appointments/today` - Get today's appointments
+// - `GET /api/v1/appointments/:id` - Get appointment details
+// - `PUT /api/v1/appointments/:id` - Update appointment
+// - `PATCH /api/v1/appointments/:id/cancel` - Cancel appointment
+
+// ### Prescriptions
+// - `GET /api/v1/prescriptions/patient/:patientId` - Get patient prescriptions
+// - `PATCH /api/v1/prescriptions/:id/deactivate` - Deactivate prescription
+
+// ### Vital Signs
+// - `GET /api/v1/vital-signs/patient/:patientId` - Get patient vital signs
+// - `GET /api/v1/vital-signs/patient/:patientId/trends` - Get vital signs trends
+
+// ## Usage Examples
+
+// ### 1. Create a Tenant
+// ```bash
+// curl -X POST http://localhost:3000/api/v1/tenants \
+//   -H "Content-Type: application/json" \
+//   -d '{
+//     "name": "City Hospital",
+//     "subdomain": "city-hospital"
+//   }'
+// ```
+
+// ### 2. Create a Patient (with tenant header)
+// ```bash
+// curl -X POST http://localhost:3000/api/v1/patients \
+//   -H "Content-Type: application/json" \
+//   -H "x-tenant-id: <tenant-id>" \
+//   -d '{
+//     "mrn": "MRN12345",
+//     "firstName": "John",
+//     "lastName": "Doe",
+//     "dateOfBirth": "1985-06-15",
+//     "gender": "Male",
+//     "phone": "+1234567890",
+//     "email": "john.doe@email.com",
+//     "address": "123 Main St",
+//     "bloodType": "A+"
+//   }'
+// ```
+
+// ### 3. Create a Medical Record
+// ```bash
+// curl -X POST http://localhost:3000/api/v1/medical-records \
+//   -H "Content-Type: application/json" \
+//   -H "x-tenant-id: <tenant-id>" \
+//   -d '{
+//     "patientId": "<patient-id>",
+//     "doctorId": "<doctor-id>",
+//     "visitDate": "2024-10-23",
+//     "visitType": "OUTPATIENT",
+//     "chiefComplaint": "Headache",
+//     "diagnosis": "Migraine",
+//     "treatment": "Prescribed pain medication",
+//     "vitals": {
+//       "bloodPressureSystolic": 120,
+//       "bloodPressureDiastolic": 80,
+//       "heartRate": 72,
+//       "temperature": 98.6,
+//       "temperatureUnit": "F",
+//       "weight": 150,
+//       "weightUnit": "lbs",
+//       "height": 68,
+//       "heightUnit": "in"
+//     },
+//     "prescriptions": [
+//       {
+//         "medication": "Ibuprofen",
+//         "dosage": "400mg",
+//         "frequency": "Every 6 hours as needed",
+//         "duration": "7 days",
+//         "route": "ORAL"
+//       }
+//     ]
+//   }'
+// ```
+
+// ### 4. Search Patients
+// ```bash
+// curl "http://localhost:3000/api/v1/patients?search=john&page=1&limit=10" \
+//   -H "x-tenant-id: <tenant-id>"
+// ```
+
+// ### 5. Get Patient History
+// ```bash
+// curl "http://localhost:3000/api/v1/medical-records/patient/<patient-id>/history" \
+//   -H "x-tenant-id: <tenant-id>"
+// ```
+
+// ## Multi-Tenancy Implementation
+
+// The system implements tenant isolation at multiple levels:
+
+// 1. **Middleware Layer**: Extracts tenant from subdomain or header
+// 2. **Context Layer**: Stores tenant ID in request scope
+// 3. **Service Layer**: All queries automatically filter by tenant ID
+// 4. **Database Layer**: Tenant ID is part of composite unique constraints
+
+// ### Accessing Different Tenants
+
+// **Via Subdomain:**
+// ```
+// http://hospital-a.localhost:3000/api/v1/patients
+// ```
+
+// **Via Header:**
+// ```bash
+// curl http://localhost:3000/api/v1/patients \
+//   -H "x-tenant-id: tenant-uuid"
+// ```
+
+// ## Project Structure
+
+// ```
+// src/
+// ├── common/              # Shared utilities
+// │   ├── decorators/      # Custom decorators
+// │   ├── filters/         # Exception filters
+// │   ├── interceptors/    # Response interceptors
+// │   └── pipes/           # Validation pipes
+// ├── config/              # Configuration
+// ├── database/            # Database module & Prisma
+// ├── tenant/              # Multi-tenancy logic
+// ├── patient/             # Patient module
+// ├── doctor/              # Doctor module
+// ├── medical-record/      # Medical records module
+// ├── appointment/         # Appointments module
+// ├── prescription/        # Prescriptions module
+// ├── vital-signs/         # Vital signs module
+// ├── app.module.ts        # Root module
+// └── main.ts              # Application entry point
+// ```
+
+// ## Security Considerations
+
+// - All queries are automatically scoped to the current tenant
+// - Tenant middleware runs before all routes (except tenant management)
+// - Cross-tenant data access is prevented at the service layer
+// - Tenant validation happens on every request
+// - Inactive tenants are automatically excluded
+
+// ## Development
+
+// ```bash
+// # Development mode with watch
+// npm run start:dev
+
+// # Production build
+// npm run build
+// npm run start:prod
+
+// # Run tests
+// npm run test
+
+// # Lint code
+// npm run lint
+
+// # Format code
+// npm run format
+// ```
+
+// ## Database Migrations
+
+// ```bash
+// # Create a new migration
+// npx prisma migrate dev --name <migration-name>
+
+// # Apply migrations in production
+// npx prisma migrate deploy
+
+// # Reset database (WARNING: Deletes all data)
+// npx prisma migrate reset
+// ```
+
+// ## Environment Variables
+
+// ```env
+// DATABASE_URL="postgresql://user:password@localhost:5432/ehr_db"
+// PORT=3000
+// NODE_ENV=development
+// TENANT_HEADER_NAME=x-tenant-id
+// ```
+
+// ## Performance Optimization
+
+// - Database indexes on frequently queried fields
+// - Pagination on all list endpoints
+// - Efficient joins using Prisma's include
+// - Request-scoped tenant context to avoid repeated queries
+
+// ## Future Enhancements
+
+// - [ ] Role-based access control (RBAC)
+// - [ ] Audit logging
+// - [ ] File uploads for medical images
+// - [ ] Real-time notifications
+// - [ ] Analytics dashboard
+// - [ ] Billing module
+// - [ ] Insurance claims processing
+// - [ ] Telemedicine integration
+// - [ ] FHIR API compliance
+// - [ ] HL7 integration
+
+// ## License
+
+// MIT
+
+// ## Support
+
+// For issues and questions, please create an issue in the repository.
+// */
